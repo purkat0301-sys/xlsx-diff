@@ -1,0 +1,6 @@
+{
+  "shots": [
+    {"output": "docs/terminal.svg", "command": ["xlsx-diff", "examples/invoices_old.xlsx", "examples/invoices_new.xlsx", "--key", "Invoice"],
+     "expect_exit": 1, "cols": 110, "title": "xlsx-diff"}
+  ]
+}
