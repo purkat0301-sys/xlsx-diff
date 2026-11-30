@@ -1,0 +1,6 @@
+Invoice,Customer,Amount,Tax,Status
+INV-001,Acme Trading,1200,120,Paid
+INV-002,Birch Studio,475,47.5,Open
+INV-002A,Birch Studio,60,6,Open
+INV-003,Cedar GmbH,800,80,Paid
+Total,,2535,253.5,

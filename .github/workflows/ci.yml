@@ -23,3 +23,5 @@ jobs:
       - run: python -m pytest -q
       - name: example workbooks differ (expected exit 1)
         run: "! xlsx-diff examples/invoices_old.xlsx examples/invoices_new.xlsx --key Invoice"
+      - name: workbook vs its LibreOffice CSV export (expected identical)
+        run: xlsx-diff examples/invoices_new.xlsx examples/invoices_new_libreoffice.csv

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xlsx-diff"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cell-by-cell diff of two Excel workbooks with row alignment, key columns, formula awareness and text, Markdown, JSON or HTML reports. Runs locally."
 readme = "README.md"
 license = { file = "LICENSE" }

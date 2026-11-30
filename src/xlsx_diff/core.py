@@ -73,6 +73,10 @@ class Options:
     sheets: list[str] | None = None
     ignore_sheets: list[str] = field(default_factory=list)
     compare: str = "both"  # both | values | formulas
+    csv_encoding: str | None = None
+    csv_delimiter: str | None = None
+    csv_decimal: str = "."
+    csv_typed: bool = True
 
 
 @dataclass
@@ -318,8 +322,58 @@ def _diff_keyed(a, b, o: Options, notes: list[str]) -> list[RowChange]:
     return changes
 
 
+def _diff_sheet(name: str, a, b, o: Options) -> SheetDiff:
+    notes: list[str] = []
+    try:
+        rows = _diff_keyed(a, b, o, notes) if o.key else _diff_positional(a, b, o)
+    except DiffError as exc:
+        raise DiffError(f"sheet '{name}': {exc}") from exc
+    return SheetDiff(name, "changed" if rows else "same", rows, notes)
+
+
+def _diff_with_csv(old: str, new: str, o: Options) -> Diff:
+    """At least one side is CSV: compare its single table with the other CSV,
+    or with one sheet of the workbook (the --sheet given, else the first sheet)."""
+    from .csvbook import is_csv, read_csv
+
+    def csv_rows(path):
+        return read_csv(path, o.csv_encoding, o.csv_delimiter, o.csv_decimal, o.csv_typed)
+
+    warnings: list[str] = []
+    if is_csv(old) and is_csv(new):
+        return Diff(old, new, [_diff_sheet("csv", csv_rows(old), csv_rows(new), o)], warnings)
+    book_path = new if is_csv(old) else old
+    wf, wv = _load(book_path)
+    names = [n for n in wf.sheetnames if n not in o.ignore_sheets]
+    if o.sheets:
+        if len(o.sheets) > 1:
+            raise DiffError("a CSV file has one table; pass a single --sheet to choose the workbook sheet")
+        if o.sheets[0] not in wf.sheetnames:
+            raise DiffError(f"sheet(s) not found in {book_path}: {o.sheets}")
+        name = o.sheets[0]
+    elif names:
+        name = names[0]
+        if len(names) > 1:
+            warnings.append(f"{book_path} has {len(names)} sheets; comparing the CSV with the first one, "
+                            f"'{name}' (use --sheet to choose)")
+    else:
+        raise DiffError(f"{book_path}: no sheet to compare")
+    book_rows = read_sheet(wf, wv, name)
+    if o.compare != "values":
+        # CSV holds results only; compare the workbook's results, not its formula text
+        book_rows = [[Cell(c.value) for c in r] for r in book_rows]
+        if any(c.value is None for r in read_sheet(wf, wv, name) for c in r if c.formula):
+            warnings.append(f"{book_path}, sheet '{name}': some formulas have no cached result, so they read as "
+                            "empty against the CSV (open and save the file in a spreadsheet program first)")
+    a, b = (csv_rows(old), book_rows) if is_csv(old) else (book_rows, csv_rows(new))
+    return Diff(old, new, [_diff_sheet(name, a, b, o)], warnings)
+
+
 def diff_files(old: str, new: str, options: Options | None = None) -> Diff:
     o = options or Options()
+    from .csvbook import is_csv
+    if is_csv(old) or is_csv(new):
+        return _diff_with_csv(old, new, o)
     wf_a, wv_a = _load(old)
     wf_b, wv_b = _load(new)
     names_a, names_b = wf_a.sheetnames, wf_b.sheetnames
@@ -344,11 +398,5 @@ def diff_files(old: str, new: str, options: Options | None = None) -> Diff:
         if name not in names_a:
             sheets.append(SheetDiff(name, "added", [], [f"sheet only in {new}"]))
             continue
-        a, b = read_sheet(wf_a, wv_a, name), read_sheet(wf_b, wv_b, name)
-        notes: list[str] = []
-        try:
-            rows = _diff_keyed(a, b, o, notes) if o.key else _diff_positional(a, b, o)
-        except DiffError as exc:
-            raise DiffError(f"sheet '{name}': {exc}") from exc
-        sheets.append(SheetDiff(name, "changed" if rows else "same", rows, notes))
+        sheets.append(_diff_sheet(name, read_sheet(wf_a, wv_a, name), read_sheet(wf_b, wv_b, name), o))
     return Diff(old, new, sheets, warnings)

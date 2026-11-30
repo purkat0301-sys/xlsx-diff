@@ -9,7 +9,7 @@ from .core import DiffError, Options, diff_files
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="xlsx-diff", description="Compare two Excel workbooks cell by cell.",
+    p = argparse.ArgumentParser(prog="xlsx-diff", description="Compare two Excel workbooks (or CSV files) cell by cell.",
                                 epilog="Exit codes: 0 identical, 1 differences found, 2 error.")
     p.add_argument("old")
     p.add_argument("new")
@@ -23,6 +23,11 @@ def build_parser() -> argparse.ArgumentParser:
     g = p.add_mutually_exclusive_group()
     g.add_argument("--values-only", action="store_true", help="compare results only, not formula text")
     g.add_argument("--formulas-only", action="store_true", help="compare formula text, not recalculated results")
+    c = p.add_argument_group("CSV input (.csv / .tsv, either side)")
+    c.add_argument("--csv-encoding", help="encoding for CSV files that are not valid UTF-8, e.g. cp1252, cp1251, gb18030")
+    c.add_argument("--csv-delimiter", help="CSV delimiter (default: detected from , ; tab |); 'tab' for tab")
+    c.add_argument("--csv-decimal", choices=[".", ","], default=".", help="decimal separator in CSV numbers (default .)")
+    c.add_argument("--csv-text", action="store_true", help="compare CSV fields as text; do not read numbers, dates or TRUE/FALSE")
     p.add_argument("--format", choices=["text", "markdown", "json", "html"], help="report format (default text, or from -o extension)")
     p.add_argument("-o", "--output", help="write the report to this file")
     p.add_argument("--limit", type=int, default=200, help="max row changes shown per sheet in text/markdown (default 200)")
@@ -38,7 +43,10 @@ def main(argv: list[str] | None = None) -> int:
     fmt = args.format or (EXT.get(Path(args.output).suffix.lower()) if args.output else None) or "text"
     o = Options(key=args.key, header_row=args.header_row, tolerance=args.tolerance, ignore_case=args.ignore_case,
                 strip=args.strip, sheets=args.sheet, ignore_sheets=args.ignore_sheet,
-                compare="values" if args.values_only else "formulas" if args.formulas_only else "both")
+                compare="values" if args.values_only else "formulas" if args.formulas_only else "both",
+                csv_encoding=args.csv_encoding,
+                csv_delimiter={"tab": "\t", "\\t": "\t"}.get(args.csv_delimiter, args.csv_delimiter),
+                csv_decimal=args.csv_decimal, csv_typed=not args.csv_text)
     try:
         d = diff_files(args.old, args.new, o)
     except DiffError as exc:
